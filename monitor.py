@@ -35,6 +35,8 @@ try:
 except Exception:  # standard library alone still works, drafts are PNG then
     Image = None
 
+__version__ = "1.0.0"
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -339,7 +341,7 @@ const hud = document.getElementById('hud');
 const err = document.getElementById('err');
 const bsdr = document.getElementById('bsdr');
 const bhdr = document.getElementById('bhdr');
-let shown = -1, mode = 'sdr';
+let shown = -1, mode = 'sdr', undisplayable = -1;
 
 function reportSize() {
   const v = window.visualViewport;
@@ -362,26 +364,41 @@ bsdr.onclick = () => setMode('sdr');
 bhdr.onclick = () => setMode('hdr');
 
 async function tick() {
+  let m;
   try {
-    const m = await (await fetch('/meta', {cache: 'no-store'})).json();
+    m = await (await fetch('/meta', {cache: 'no-store'})).json();
+  } catch (e) {
+    hud.textContent = 'disconnected';
+    setTimeout(tick, 500);
+    return;
+  }
+  try {
     mode = m.mode;
     bsdr.className = mode === 'sdr' ? 'on' : '';
     bhdr.className = mode === 'hdr' ? 'on' : '';
     if (m.error) { err.textContent = m.error; err.style.display = 'block'; }
     else { err.style.display = 'none'; }
-    if (m.version !== shown && m.version > 0) {
-      const url = '/frame?v=' + m.version;
-      const next = new Image();
-      await new Promise((res, rej) => { next.onload = res; next.onerror = rej; next.src = url; });
-      img.src = url;
-      shown = m.version;
-    }
     const age = m.updated ? ((Date.now() / 1000 - m.updated)).toFixed(1) : '—';
     const state = m.pending ? 'rendering…' : (m.draft ? 'draft' : 'final');
     const kind = mode === 'hdr' ? 'HDR' : 'SDR';
-    hud.textContent = `${kind} ${m.width}×${m.height} · ${m.format} · ${state} · ${age}s`;
+    if (m.version !== shown && m.version > 0 && m.version !== undisplayable) {
+      const url = '/frame?v=' + m.version;
+      const next = new Image();
+      const ok = await new Promise((res) => {
+        next.onload = () => res(true);
+        next.onerror = () => res(false);
+        next.src = url;
+      });
+      if (ok) { img.src = url; shown = m.version; }
+      else { undisplayable = m.version; }
+    }
+    if (undisplayable === m.version) {
+      hud.textContent = `cannot display ${m.format} in this browser — try --hdr-format avif`;
+    } else {
+      hud.textContent = `${kind} ${m.width}×${m.height} · ${m.format} · ${state} · ${age}s`;
+    }
   } catch (e) {
-    hud.textContent = 'disconnected';
+    hud.textContent = 'error: ' + e;
   }
   setTimeout(tick, 200);
 }
@@ -458,6 +475,7 @@ def main() -> int:
     ap.add_argument("--hdr-format", choices=("jxl", "avif", "jpeg"), default="jxl",
                     help="HDR encoding: PQ JXL (default, fastest), PQ AVIF, or gain-map JPEG (compatibility)")
     ap.add_argument("--hdr-quality", type=int, default=90, help="HDR encoder quality (default 90)")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = ap.parse_args()
 
     out_dir = os.path.join(tempfile.gettempdir(), "lightcraft-monitor")
@@ -478,7 +496,7 @@ def main() -> int:
 
     threading.Thread(target=frames.pump, daemon=True).start()
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"LightCraft monitor on http://{args.host}:{args.port}/  "
+    print(f"LightCraft monitor {__version__} on http://{args.host}:{args.port}/  "
           f"(SDR live; HDR {args.hdr_format} q{args.hdr_quality})")
     if Handler.allow:
         print("only these clients may connect:", ", ".join(sorted(Handler.allow)))

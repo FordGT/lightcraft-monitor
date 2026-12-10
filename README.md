@@ -11,14 +11,16 @@ no modified LightCraft build is needed.
 Not affiliated with the LightCraft project. LightCraft is a separate open-source
 application; this is an external client that uses its public control protocol.
 
+<p align="center"><img src="docs/screenshot.jpeg" alt="LightCraft web monitor showing an HDR frame, with the SDR/HDR buttons and the frame HUD" width="760"></p>
+
 ## Requirements
 
-| | |
-|---|---|
+| Component  | Requirement                                      |
+| ---------- | ------------------------------------------------ |
 | LightCraft | 0.22.0 or newer, started with `--control <port>` |
-| Python | 3.10+, standard library only |
-| Pillow | optional — makes SDR drafts JPEG instead of PNG |
-| Network | the viewing device must reach the PC on the LAN |
+| Python     | 3.10+, standard library only                     |
+| Pillow     | optional — makes SDR drafts JPEG instead of PNG  |
+| Network    | the viewing device must reach the PC on the LAN  |
 
 ## Quick start
 
